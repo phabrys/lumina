@@ -1,6 +1,6 @@
 # Changelog
 
-## Non publié
+## 0.20.2 — 2026-12-27
 
 - Code réorganisé, sans changement de comportement : contrôle manuel dans son propre module (`overrides.py`), suivi du soleil réuni dans `daylight.py`, échanges entre les parties du contrôleur déclarés dans `RoomBase` et vérifiés par un test.
 - Nouvel attribut `temperature_hysteresis` : l'écart sous le seuil auquel les ventilateurs s'arrêtent, en °C, pour Lumina Card.
