@@ -20,10 +20,10 @@ from homeassistant.components.climate import (
     HVACMode,
 )
 from homeassistant.const import ATTR_TEMPERATURE, SERVICE_TURN_OFF
-from homeassistant.core import State
+from homeassistant.core import State, callback
 from homeassistant.util import dt as dt_util
 
-from .base import INVALID_STATES, ActuatorGroup, RoomBase
+from .base import INVALID_STATES, ActuatorGroup, RoomBase, parse_datetime
 from .const import (
     CLIMATE_ACTION_ECO,
     CLIMATE_ACTION_NONE,
@@ -39,6 +39,8 @@ from .const import (
 )
 
 _ATTR_HVAC_MODE_SAVED = "hvac_mode"
+# Ce que Lumina a laissé sur la clim : mode, préréglage ou consigne selon l'action
+_APPLIED = "applied"
 
 
 def _running(state: State | None) -> bool:
@@ -48,6 +50,21 @@ def _running(state: State | None) -> bool:
         and state.state not in INVALID_STATES
         and state.state not in CLIMATE_IDLE_MODES
     )
+
+
+def _still_applied(state: State, action: str | None, applied: Any) -> bool:
+    """La clim est-elle restée comme l'action en pièce vide l'a laissée ?"""
+    if action == CLIMATE_ACTION_OFF:
+        return bool(state.state == applied)
+    if not _running(state):
+        return False
+    if action == CLIMATE_ACTION_ECO:
+        return bool(state.attributes.get(ATTR_PRESET_MODE) == applied)
+    target = state.attributes.get(ATTR_TEMPERATURE)
+    if target is None or applied is None:
+        return False
+    # La consigne obtenue est arrondie au cran de la clim.
+    return bool(abs(target - applied) < (state.attributes.get(ATTR_TARGET_TEMP_STEP) or 0.5))
 
 
 class ClimateControl(RoomBase):
@@ -62,6 +79,61 @@ class ClimateControl(RoomBase):
         self._climate_saved: dict[str, dict[str, Any]] | None = None
         self._climate_saved_action: str | None = None
         self._climate_saved_at: datetime | None = None
+        # État relu après un redémarrage, pas encore comparé aux clims
+        self._climate_unverified = False
+
+    # --- Redémarrage ------------------------------------------------------
+
+    @property
+    def climate_snapshot(self) -> dict[str, Any] | None:
+        """État d'avant l'action en pièce vide, à garder pour un redémarrage."""
+        if self._climate_saved is None or self._climate_saved_at is None:
+            return None
+        return {
+            "action": self._climate_saved_action,
+            "at": self._climate_saved_at.isoformat(),
+            "climates": self._climate_saved,
+        }
+
+    @callback
+    def restore_climate_snapshot(self, stored: object) -> None:
+        """Relit `climate_snapshot` ; illisible ou périmé, il est ignoré."""
+        if not isinstance(stored, dict):
+            return
+        climates, saved_at = stored.get("climates"), parse_datetime(stored.get("at"))
+        if not isinstance(climates, dict) or saved_at is None:
+            return
+        saved = {e: climates[e] for e in self.groups[KIND_CLIMATE].entity_ids if e in climates}
+        elapsed = (dt_util.utcnow() - saved_at).total_seconds()
+        if not saved or elapsed > CLIMATE_RESTORE_WINDOW:
+            return
+        self._climate_saved = saved
+        self._climate_saved_action = stored.get("action")
+        self._climate_saved_at = saved_at
+        self._climate_unverified = True
+
+    def _verify_climate_snapshot(self) -> None:
+        """Oublie les clims changées pendant le redémarrage : ce choix est gardé.
+
+        La comparaison attend que toutes les clims répondent.
+        """
+        if not self._climate_unverified or self._climate_saved is None:
+            return
+        states = {e: self.hass.states.get(e) for e in self._climate_saved}
+        known = {e: s for e, s in states.items() if s and s.state not in INVALID_STATES}
+        if len(known) < len(states):
+            return
+        self._climate_unverified = False
+        action = self._climate_saved_action
+        self._climate_saved = {
+            e: previous
+            for e, previous in self._climate_saved.items()
+            if _still_applied(known[e], action, previous.get(_APPLIED))
+        }
+        if not self._climate_saved:
+            self._clear_climate_saved()
+
+    # --- Pièce vide et retour ---------------------------------------------
 
     def _climate_running(self) -> bool:
         """Une clim de la pièce agit-elle sur la température ?"""
@@ -114,10 +186,12 @@ class ClimateControl(RoomBase):
                 ATTR_PRESET_MODE: attrs.get(ATTR_PRESET_MODE),
             }
             if action == CLIMATE_ACTION_OFF:
+                previous[_APPLIED] = HVACMode.OFF
                 self._service("climate", SERVICE_TURN_OFF, [entity_id], context)
             elif action == CLIMATE_ACTION_ECO:
                 if CLIMATE_ACTION_ECO not in (attrs.get(ATTR_PRESET_MODES) or []):
                     continue  # pas de mode eco sur cette clim
+                previous[_APPLIED] = CLIMATE_ACTION_ECO
                 self._service(
                     "climate",
                     SERVICE_SET_PRESET_MODE,
@@ -133,12 +207,13 @@ class ClimateControl(RoomBase):
                 delta = -CLIMATE_SETBACK if state.state == HVACMode.HEAT else CLIMATE_SETBACK
                 low = attrs.get(ATTR_MIN_TEMP, target + delta)
                 high = attrs.get(ATTR_MAX_TEMP, target + delta)
+                previous[_APPLIED] = min(max(target + delta, low), high)
                 self._service(
                     "climate",
                     SERVICE_SET_TEMPERATURE,
                     [entity_id],
                     context,
-                    temperature=min(max(target + delta, low), high),
+                    temperature=previous[_APPLIED],
                 )
             saved[entity_id] = previous
         if not saved:
@@ -166,8 +241,10 @@ class ClimateControl(RoomBase):
         )
         if saved is None or saved_at is None:
             return False
-        self._clear_climate_saved()
         elapsed = (dt_util.utcnow() - saved_at).total_seconds()
+        if self._climate_unverified and group.active and elapsed <= CLIMATE_RESTORE_WINDOW:
+            return True  # une clim ne répond pas encore : rétablies à son retour
+        self._clear_climate_saved()
         if not group.active or elapsed > CLIMATE_RESTORE_WINDOW:
             return False
         context = self._new_context()
@@ -234,3 +311,4 @@ class ClimateControl(RoomBase):
         self._climate_saved = None
         self._climate_saved_action = None
         self._climate_saved_at = None
+        self._climate_unverified = False

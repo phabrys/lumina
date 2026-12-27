@@ -225,7 +225,9 @@ class RoomBase(ABC):
         # Allumages demandés et pas encore confirmés, avec leur instant d'envoi
         self._turning_on: dict[str, datetime] = {}
         self._last_logs: dict[str, datetime] = {}
+        # Entités à réécrire : celles qui suivent la pièce, et ses réglages
         self._listeners: list[Callable[[], None]] = []
+        self._setting_listeners: list[Callable[[], None]] = []
         # Contrôleur arrêté (pièce déchargée ou rechargée) : plus de journal
         self._stopped = False
 
@@ -326,6 +328,9 @@ class RoomBase(ABC):
     # ----------------------------------------------------------------------
 
     def _refresh(self, reevaluate: bool) -> None:
+        """Réglage changé : ses entités d'abord, puis la pièce."""
+        for listener in list(self._setting_listeners):
+            listener()
         if reevaluate:
             self.async_reevaluate()
         else:
@@ -563,5 +568,6 @@ class RoomBase(ABC):
 
     @callback
     def _notify(self) -> None:
+        """Réécrit les entités qui suivent la pièce, sans celles des réglages."""
         for listener in list(self._listeners):
             listener()
