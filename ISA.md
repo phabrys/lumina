@@ -102,6 +102,10 @@ Les automatisations écrites à la main se dupliquent d'une pièce à l'autre et
 | ISC-22 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_sleep.py -k "climate or fan"` | literal |
 | ISC-23 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_controller.py -k "disable_switch"` | literal |
 
+## Harness
+
+None — l'intégration s'exécute dans Home Assistant ; les tests la pilotent dans une instance simulée.
+
 ## Features
 
 ### F0 · Transversal
