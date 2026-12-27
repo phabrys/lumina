@@ -51,7 +51,7 @@ class SleepControl(RoomBase):
         self.sleep_entity = sleep_entity
         # Sommeil : jusqu'à la prochaine heure de fin de nuit au plus tard
         self.sleeping = False
-        self.sleeping_until: datetime | None = None
+        self.sleeping_until = None
         self.sleep_source: str | None = None
         # Présence détectée depuis le début du sommeil : la présomption
         # d'occupation prolonge une présence, elle ne la déclenche pas.
@@ -184,6 +184,17 @@ class SleepControl(RoomBase):
             return False
         self.wake(reason=WAKE_MORNING, reevaluate=False)
         return True
+
+    # --- Veilleuse ---------------------------------------------------------
+
+    @property
+    def night_light_lit(self) -> bool:
+        """Veilleuse allumée par Lumina pendant le sommeil en cours."""
+        return self._night_light_lit
+
+    def _note_lights_on(self) -> None:
+        """Lumières allumées par Lumina : en sommeil, c'est la veilleuse."""
+        self._night_light_lit = self.sleeping
 
     # --- Présomption d'occupation -----------------------------------------
 

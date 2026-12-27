@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from homeassistant.components.light import (
@@ -13,9 +13,8 @@ from homeassistant.components.light import (
     ColorMode,
     brightness_supported,
 )
-from homeassistant.const import (
-    SERVICE_TURN_ON,
-)
+from homeassistant.const import SERVICE_TURN_OFF, SERVICE_TURN_ON
+from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 
 from .base import (
@@ -32,19 +31,44 @@ from .const import (
     SETTING_DAY_COLOR_TEMP,
     SETTING_EVENING_BRIGHTNESS,
     SETTING_EVENING_COLOR_TEMP,
+    SETTING_LIGHT_OFF_DELAY,
     SETTING_LIGHT_WARNING,
     SETTING_NIGHT_BRIGHTNESS,
     SETTING_NIGHT_COLOR_TEMP,
+    SETTING_NIGHT_LIGHT_OFF_DELAY,
     SETTING_SLEEP_BRIGHTNESS,
     WARNING_BRIGHTNESS,
     WARNING_MIN_BRIGHTNESS,
 )
 
 
+@dataclass(eq=False)
+class LightGroup(ActuatorGroup):
+    """Lumières d'une pièce, avec leur avertissement avant extinction."""
+
+    # Lumières baissées en attendant l'extinction
+    warning: bool = False
+    # Luminosité (0-255) de chaque lumière avant l'avertissement
+    saved_brightness: dict[str, int | None] = field(default_factory=dict)
+
+    def cancel_off_timer(self) -> None:
+        super().cancel_off_timer()
+        self.end_warning()
+
+    def end_warning(self) -> None:
+        self.warning = False
+        self.saved_brightness = {}
+
+
 class LightControl(RoomBase):
     """Partie du contrôleur consacrée aux lumières."""
 
-    def _init_lights(self) -> None:
+    light_group: LightGroup
+
+    def _init_lights(self, entity_ids: list[str]) -> None:
+        self.light_group = LightGroup(
+            KIND_LIGHTS, entity_ids, SETTING_LIGHT_OFF_DELAY, SETTING_NIGHT_LIGHT_OFF_DELAY
+        )
         # Multiplicateur du délai d'extinction, doublé à chaque retour rapide
         self.lights_off_delay_factor = 1
         # Dernière extinction automatique en pièce vide, et début de l'absence
@@ -69,7 +93,7 @@ class LightControl(RoomBase):
         Revenir pendant l'avertissement ou peu après l'extinction veut dire que
         personne n'était vraiment parti, ou que le détecteur l'a perdu.
         """
-        group = self.groups[KIND_LIGHTS]
+        group = self.light_group
         now = dt_util.utcnow()
         off_at, vacated_at = self._lights_off_at, self._vacated_at
         self._lights_off_at = self._vacated_at = None
@@ -94,7 +118,7 @@ class LightControl(RoomBase):
         self._log("lights_off_delay_longer", minutes=round(self._lights_off_delay(delay) / 60, 1))
 
     def _evaluate_lights(self) -> None:
-        group = self.groups[KIND_LIGHTS]
+        group = self.light_group
         if not group.active or not self.occupied:
             return
         was_warning = group.warning
@@ -124,7 +148,7 @@ class LightControl(RoomBase):
         targets = self._to_turn_on(group)
         if targets:
             self._turn_on_lights(group, brightness, targets)
-            self._night_light_lit = self.sleeping
+            self._note_lights_on()
             self._log("lights_on", brightness=brightness, reason=self._reason())
 
     def _turn_on_lights(
@@ -199,17 +223,36 @@ class LightControl(RoomBase):
         state = self.hass.states.get(entity_id)
         return None if state is None else state.attributes.get(ATTR_BRIGHTNESS)
 
-    def _start_light_warning(
-        self, group: ActuatorGroup, on_end: Callable[[datetime], None]
-    ) -> bool:
+    def _turn_off_lights(self) -> None:
+        """Pièce vide depuis le délai réglé : extinction."""
+        self._note_lights_off()
+        self._call(self.light_group, SERVICE_TURN_OFF)
+        self._log("lights_off_vacant")
+
+    @callback
+    def _warning_elapsed(self, _now: datetime) -> None:
+        """Fin de l'avertissement : extinction si personne n'est revenu."""
+        group = self.light_group
+        group.end_warning()
+        if not self.occupied and not self._presence_unknown() and group.active:
+            if self._any_on(group):
+                self._turn_off_lights()
+            else:
+                # Lampe éteinte par la baisse elle-même : le Journal le dit.
+                self._note_lights_off()
+                self._log("lights_off_vacant")
+        self._notify()
+
+    def _start_light_warning(self) -> bool:
         """Baisse les lumières avant l'extinction ; faux si aucune ne peut baisser.
 
         Baisser, jamais éclairer : la moitié de la luminosité actuelle, au plus
         WARNING_BRIGHTNESS. Une veilleuse trop faible s'éteint directement, et
         une lumière sans variateur ne peut pas baisser.
         """
+        group = self.light_group
         warning = self.settings[SETTING_LIGHT_WARNING]
-        if group.kind != KIND_LIGHTS or warning <= 0:
+        if warning <= 0:
             return False
         targets: dict[int, list[str]] = {}
         for entity_id in group.entity_ids:
@@ -243,6 +286,6 @@ class LightControl(RoomBase):
                 **{ATTR_BRIGHTNESS: target},
             )
         group.warning = True
-        group.off_timer.start(self.hass, warning, on_end)
+        group.off_timer.start(self.hass, warning, self._warning_elapsed)
         self._log("lights_warning")
         return True

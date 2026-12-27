@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from homeassistant.components.fan import (
@@ -21,6 +22,7 @@ from homeassistant.core import (
 from .base import (
     ActuatorGroup,
     RoomBase,
+    Timer,
     domain_of,
 )
 from .const import (
@@ -32,18 +34,43 @@ from .const import (
     KIND_FANS,
     SETTING_FAN_MIN_SPEED,
     SETTING_FAN_MIX_SPEED,
+    SETTING_FAN_OFF_DELAY,
     SETTING_FAN_SPEED_RANGE,
+    SETTING_NIGHT_FAN_OFF_DELAY,
     SETTING_NIGHT_TEMP_THRESHOLD,
     SETTING_TEMP_THRESHOLD,
     TEMP_HYSTERESIS,
 )
 
 
+@dataclass(eq=False)
+class FanGroup(ActuatorGroup):
+    """Ventilateurs d'une pièce, avec leur cycle minimal marche/arrêt."""
+
+    # Dernière bascule marche/arrêt due à la température
+    last_temp_switch: float | None = None
+    # Bascule reportée à la fin du cycle minimal
+    cycle_timer: Timer = field(default_factory=Timer)
+
+    def cancel_pending(self) -> None:
+        super().cancel_pending()
+        self.cycle_timer.cancel()
+
+
 class FanControl(RoomBase):
     """Partie du contrôleur consacrée aux ventilateurs."""
 
+    fan_group: FanGroup
+
+    def _init_fans(self, entity_ids: list[str]) -> None:
+        self.fan_group = FanGroup(
+            KIND_FANS, entity_ids, SETTING_FAN_OFF_DELAY, SETTING_NIGHT_FAN_OFF_DELAY
+        )
+        # Ventilateurs pendant que la clim tourne
+        self.fans_with_climate = FANS_WITH_CLIMATE_NORMAL
+
     def _evaluate_fans(self) -> None:
-        group = self.groups[KIND_FANS]
+        group = self.fan_group
         if not group.active or not self.occupied_or_presumed:
             return
         group.cancel_off_timer()
@@ -107,7 +134,7 @@ class FanControl(RoomBase):
             self._turn_on_fans(targets, speed)
             self._log("fans_mix", percentage=speed)
 
-    def _fan_cycle_blocked(self, group: ActuatorGroup) -> bool:
+    def _fan_cycle_blocked(self, group: FanGroup) -> bool:
         """Bloque une bascule trop proche de la précédente et la reprogramme."""
         if group.last_temp_switch is None:
             return False

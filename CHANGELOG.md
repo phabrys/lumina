@@ -1,5 +1,10 @@
 # Changelog
 
+## Non publié
+
+- Code réorganisé, sans changement de comportement : contrôle manuel dans son propre module (`overrides.py`), suivi du soleil réuni dans `daylight.py`, échanges entre les parties du contrôleur déclarés dans `RoomBase` et vérifiés par un test.
+- Nouvel attribut `temperature_hysteresis` : l'écart sous le seuil auquel les ventilateurs s'arrêtent, en °C, pour Lumina Card.
+
 ## 0.20.1 — 2026-11-04
 
 - Nouvel attribut `lights_off_delay` : le délai d'extinction réel des lumières, en secondes, pour la période en cours et retours rapides compris. Lumina Card 0.10.6 l'affiche.

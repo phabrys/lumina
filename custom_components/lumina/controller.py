@@ -3,15 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from datetime import datetime, time, timedelta
+from datetime import datetime, time
 from typing import Any
 
-from homeassistant.components.climate import ATTR_FAN_MODE, ATTR_PRESET_MODE
-from homeassistant.components.fan import (
-    ATTR_PERCENTAGE,
-)
 from homeassistant.const import (
-    ATTR_TEMPERATURE,
     SERVICE_TURN_OFF,
     STATE_OFF,
     STATE_ON,
@@ -37,7 +32,6 @@ from .base import (
 )
 from .climate_control import ClimateControl
 from .const import (
-    BEDTIME_OVERRIDE,
     BEDTIME_UNTIL_VACANT,
     CONF_CLIMATES,
     CONF_FANS,
@@ -55,41 +49,29 @@ from .const import (
     DEFAULT_CLIMATE_ACTIONS,
     DEFAULT_SETTINGS,
     DEFAULT_TIMES,
-    FANS_WITH_CLIMATE_NORMAL,
     KIND_CLIMATE,
     KIND_FANS,
     KIND_LIGHTS,
-    OVERRIDE_DEBOUNCE,
     ROOM_OCCUPIED,
     ROOM_OVERRIDE,
     ROOM_SLEEPING,
     ROOM_VACANT,
     SETTING_CLIMATE_VACANT_DELAY,
-    SETTING_FAN_OFF_DELAY,
-    SETTING_LIGHT_OFF_DELAY,
-    SETTING_LUX_THRESHOLD,
-    SETTING_NIGHT_FAN_OFF_DELAY,
-    SETTING_NIGHT_LIGHT_OFF_DELAY,
-    SETTING_OVERRIDE_DURATION,
     SLEEP_ENTITY,
     SLEEP_LIGHTS_OFF,
     SUN_BELOW_HORIZON,
     SUN_ENTITY,
+    TEMP_HYSTERESIS,
     WAKE_VACANT,
 )
 from .daylight import DaylightControl
 from .days import DayControl
 from .fans import FanControl
 from .lights import LightControl
+from .overrides import OverrideControl, changed_fields
 from .periods import PeriodControl
 from .presence import PresenceControl
 from .sleep import SleepControl
-
-# Attributs dont un changement manuel vaut reprise, en plus de l'état
-_OVERRIDE_ATTRIBUTES: dict[str, tuple[str, ...]] = {
-    KIND_FANS: (ATTR_PERCENTAGE,),
-    KIND_CLIMATE: (ATTR_TEMPERATURE, ATTR_PRESET_MODE, ATTR_FAN_MODE),
-}
 
 
 class RoomController(
@@ -101,6 +83,7 @@ class RoomController(
     DayControl,
     PresenceControl,
     PeriodControl,
+    OverrideControl,
 ):
     """Pilote les lumières, ventilateurs et clims d'une pièce.
 
@@ -155,19 +138,11 @@ class RoomController(
         self.illuminance: str | None = config.get(CONF_ILLUMINANCE)
         self.temperature: str | None = config.get(CONF_TEMPERATURE)
         self.humidity: str | None = config.get(CONF_HUMIDITY)
+        self._init_lights(list(config.get(CONF_LIGHTS, [])))
+        self._init_fans(list(config.get(CONF_FANS, [])))
         self.groups: dict[str, ActuatorGroup] = {
-            KIND_LIGHTS: ActuatorGroup(
-                KIND_LIGHTS,
-                list(config.get(CONF_LIGHTS, [])),
-                SETTING_LIGHT_OFF_DELAY,
-                SETTING_NIGHT_LIGHT_OFF_DELAY,
-            ),
-            KIND_FANS: ActuatorGroup(
-                KIND_FANS,
-                list(config.get(CONF_FANS, [])),
-                SETTING_FAN_OFF_DELAY,
-                SETTING_NIGHT_FAN_OFF_DELAY,
-            ),
+            KIND_LIGHTS: self.light_group,
+            KIND_FANS: self.fan_group,
             KIND_CLIMATE: ActuatorGroup(
                 KIND_CLIMATE,
                 list(config.get(CONF_CLIMATES, [])),
@@ -182,9 +157,6 @@ class RoomController(
         self._init_days(config.get(CONF_WORKDAY), list(config.get(CONF_HOLIDAYS) or []))
         self._init_climate(dict(DEFAULT_CLIMATE_ACTIONS))
         self._init_daylight()
-        self._init_lights()
-        # Ventilateurs pendant que la clim tourne
-        self.fans_with_climate = FANS_WITH_CLIMATE_NORMAL
         self._unsubs: list[CALLBACK_TYPE] = []
 
     @property
@@ -207,22 +179,6 @@ class RoomController(
     # ------------------------------------------------------------------
     # Cycle de vie
     # ------------------------------------------------------------------
-
-    @callback
-    def restore_override(
-        self, kind: str, until: datetime, *, until_wake: bool, until_vacant: bool = False
-    ) -> None:
-        """Contrôle manuel d'avant le redémarrage : repris jusqu'à son échéance."""
-        group = self.groups[kind]
-        if not group.entity_ids:
-            return
-        if until <= dt_util.utcnow():
-            if not until_vacant:
-                return
-            until = self._next_night_end()  # cette limite n'est pas une fin
-        group.override_until_wake = until_wake
-        group.override_until_vacant = until_vacant
-        self._arm_override(group, until)
 
     @callback
     def async_start(self) -> None:
@@ -254,9 +210,8 @@ class RoomController(
             self._unsubs.pop()()
         self._cancel_day_kinds()
         for group in self.groups.values():
-            group.cancel_off_timer()
+            group.cancel_pending()
             group.clear_override()
-            group.cycle_timer.cancel()
         self._reset_daylight()
         self._stop_presence()
         self._release_wake_hold()
@@ -346,8 +301,8 @@ class RoomController(
 
     @property
     def attributes(self) -> dict[str, Any]:
-        lights = self.groups[KIND_LIGHTS]
-        fans = self.groups[KIND_FANS]
+        lights = self.light_group
+        fans = self.fan_group
         climate = self.groups[KIND_CLIMATE]
         overrides_until_wake = [
             group.kind for group in self.groups.values() if group.override_until_wake
@@ -405,6 +360,8 @@ class RoomController(
             "climate_vacant_at": climate.off_timer.at,
             "climate_vacant_applied": self._climate_saved_action,
             "fans_with_climate": self.fans_with_climate,
+            # Écart sous le seuil auquel les ventilateurs s'arrêtent, pour les cartes
+            "temperature_hysteresis": TEMP_HYSTERESIS,
             # Entités de la pièce, pour les cartes et les tableaux de bord
             "presence_sensors": self.presence,
             "presence_still_sensors": self.presence_still,
@@ -466,14 +423,6 @@ class RoomController(
                     self._schedule_off(group)
         self._notify()
 
-    def _is_dark(self) -> bool:
-        """Fait-il assez sombre pour allumer ?"""
-        lux = self._numeric_state(self.illuminance)
-        if lux is not None:
-            return lux < self.settings[SETTING_LUX_THRESHOLD]
-        # Pas de capteur choisi, ou capteur muet : on se fie au soleil.
-        return not self._sun_up()
-
     def _reason(self) -> str:
         """Contexte lisible des décisions, pour le journal."""
         period = "reason_sleep" if self.sleeping else f"reason_{self.period}"
@@ -501,8 +450,7 @@ class RoomController(
     # --- Extinction -----------------------------------------------------
 
     def _schedule_off(self, group: ActuatorGroup) -> None:
-        group.cancel_off_timer()
-        group.cycle_timer.cancel()
+        group.cancel_pending()
         delay = self._setting(group.off_delay_key, group.night_off_delay_key)
         if group.kind == KIND_LIGHTS:
             delay = self._lights_off_delay(delay)
@@ -520,21 +468,9 @@ class RoomController(
             ):
                 self._notify()
                 return
-            if not self._start_light_warning(group, _final_off):
+            # Les lumières baissent d'abord, si elles le peuvent.
+            if group is not self.light_group or not self._start_light_warning():
                 self._turn_off(group)
-            self._notify()
-
-        @callback
-        def _final_off(_now: datetime) -> None:
-            group.warning = False
-            group.saved_brightness = {}
-            if not self.occupied and not self._presence_unknown() and group.active:
-                if self._any_on(group):
-                    self._turn_off(group)
-                else:
-                    # Lampe éteinte par la baisse elle-même : le Journal le dit.
-                    self._note_lights_off()
-                    self._log(f"{group.kind}_off_vacant")
             self._notify()
 
         group.off_timer.start(self.hass, delay, _delay_elapsed)
@@ -543,8 +479,9 @@ class RoomController(
         if group.kind == KIND_CLIMATE:
             self._apply_climate_vacant(group)
             return
-        if group.kind == KIND_LIGHTS:
-            self._note_lights_off()
+        if group is self.light_group:
+            self._turn_off_lights()
+            return
         self._call(group, SERVICE_TURN_OFF)
         self._log(f"{group.kind}_off_vacant")
 
@@ -611,20 +548,6 @@ class RoomController(
             self._reevaluate_with_vacancy_credit()
 
     @callback
-    def _on_sun(self, _event: Event[EventStateChangedData]) -> None:
-        self._follow_sun()
-
-    def _follow_sun(self) -> None:
-        """Réévalue les lumières quand l'avis du soleil change."""
-        up = self._sun_up()
-        if up == self._sun_was_up:
-            return
-        self._sun_was_up = up
-        if self.occupied:
-            self._evaluate_lights()
-        self._notify()
-
-    @callback
     def _on_environment(self, _event: Event[EventStateChangedData]) -> None:
         if self.occupied:
             self._evaluate_lights()
@@ -648,14 +571,7 @@ class RoomController(
                 or new_state.state in INVALID_STATES
             ):
                 return
-            changed: dict[str, Any] = {}
-            if old_state.state != new_state.state:
-                changed[STATE_FIELD] = new_state.state
-            # Un réglage changé à la main (vitesse, consigne…) compte aussi.
-            for attr in _OVERRIDE_ATTRIBUTES.get(group.kind, ()):
-                value = new_state.attributes.get(attr)
-                if old_state.attributes.get(attr) != value:
-                    changed[attr] = value
+            changed = changed_fields(group, old_state, new_state)
             if changed and not self._is_own_change(new_state, changed):
                 self._start_override(group, turned_on=changed.get(STATE_FIELD) == STATE_ON)
                 if self._is_bedtime_gesture(group, changed, new_state):
@@ -668,88 +584,3 @@ class RoomController(
                 self._notify()
 
         return _handler
-
-    def _start_override(self, group: ActuatorGroup, *, turned_on: bool = False) -> None:
-        minutes = self.settings[SETTING_OVERRIDE_DURATION]
-        if not group.entity_ids or not group.enabled or minutes <= 0:
-            return
-        if group.override_until_vacant and not self._any_on(group):
-            return  # toujours éteintes : le geste tient
-        now = self.hass.loop.time()
-        if (
-            group.overridden
-            and group.override_started is not None
-            and now - group.override_started < OVERRIDE_DEBOUNCE
-            and not group.override_until_vacant  # rallumées aussitôt : nouveau geste
-        ):
-            # Même geste (extinction + changement de vitesse, plusieurs lampes…)
-            return
-        group.clear_override()
-        group.cancel_off_timer()
-        group.cycle_timer.cancel()
-        if group.kind == KIND_CLIMATE:
-            self._clear_climate_saved()  # la clim est reprise en main
-        if group.kind == KIND_LIGHTS:
-            self._release_wake_hold()  # geste sur la lumière : on est réveillé
-            if self.sleeping and not turned_on and not self._night_light_lit:
-                # Le sommeil la garde déjà éteinte. Seule une veilleuse éteinte
-                # à la main est un refus tenu jusqu'au réveil.
-                return
-        group.override_started = now
-        group.override_turned_on = turned_on
-        if self.sleeping and self.sleeping_until is not None and not turned_on:
-            # En sommeil, un geste tient jusqu'au réveil. Un allumage à la main
-            # garde la durée réglée, pour ne pas laisser une lumière allumée
-            # toute la nuit dans une pièce vide.
-            group.override_until_wake = True
-            until = self.sleeping_until
-            self._log(
-                f"{group.kind}_override_wake",
-                time=dt_util.as_local(until).strftime("%H:%M"),
-            )
-        else:
-            until = dt_util.utcnow() + timedelta(minutes=minutes)
-            self._log_override_later(group, minutes)
-        self._arm_override(group, until)
-
-    def _hold_lights_off(self, group: ActuatorGroup, changed: dict[str, Any]) -> None:
-        """Lumières éteintes à la main dans une pièce occupée : elles le restent.
-
-        Le geste tient jusqu'au départ, pour ne pas rallumer sur des personnes
-        qui ont éteint et sont restées. En sommeil, le sommeil les garde déjà
-        éteintes. La nuit, le réglage « Durée réglée » garde sa durée.
-        """
-        if (
-            group.kind != KIND_LIGHTS
-            or not group.overridden
-            or group.override_until_vacant
-            or changed.get(STATE_FIELD) != STATE_OFF
-            or self._any_on(group)
-            or not self.occupied
-            or self.sleeping
-            or (self.is_night and self.bedtime_gesture == BEDTIME_OVERRIDE)
-        ):
-            return
-        group.override_until_vacant = True
-        group.override_turned_on = False
-        self._log("lights_override_vacant")
-        self._arm_override(group, self._next_night_end())
-
-    def _log_override_later(self, group: ActuatorGroup, minutes: float) -> None:
-        """Journal du contrôle manuel, une fois le geste terminé.
-
-        Deux lampes éteintes au coucher font passer en sommeil à la seconde :
-        le contrôle « pendant 30 min » de la première n'est alors pas annoncé.
-        """
-        started = group.override_started
-
-        @callback
-        def _log_override(_now: datetime) -> None:
-            if (
-                group.override_started == started
-                and not group.override_until_wake
-                and not group.override_until_vacant
-            ):
-                self._log(f"{group.kind}_override", minutes=minutes)
-
-        group.override_log_timer.start(self.hass, OVERRIDE_DEBOUNCE, _log_override)

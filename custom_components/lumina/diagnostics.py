@@ -60,7 +60,7 @@ async def async_get_config_entry_diagnostics(
                     "mode": group.mode,
                     "override_until": group.override_until,
                     "off_pending": group.off_timer.active,
-                    "warning": group.warning,
+                    "warning": group is controller.light_group and group.warning,
                 }
                 for kind, group in controller.groups.items()
             },

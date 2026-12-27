@@ -110,7 +110,11 @@ class Timer:
 # eq=False : chaque groupe est un objet unique, comparé par identité.
 @dataclass(eq=False)
 class ActuatorGroup:
-    """Groupe d'actionneurs (lumières, ventilateurs ou clims) d'une pièce."""
+    """Groupe d'actionneurs (lumières, ventilateurs ou clims) d'une pièce.
+
+    Ce qui est propre à un type d'appareil est ajouté par une sous-classe,
+    dans le module de cet appareil (LightGroup, FanGroup).
+    """
 
     kind: str
     entity_ids: list[str]
@@ -121,7 +125,7 @@ class ActuatorGroup:
     mode: str = MODE_ALL
     # Extinction programmée (ou fin de l'avertissement)
     off_timer: Timer = field(default_factory=Timer)
-    # Fin de la reprise manuelle
+    # Fin de la reprise manuelle (voir overrides.py)
     override_timer: Timer = field(default_factory=Timer)
     # Instant (horloge de la boucle) du début de la reprise manuelle
     override_started: float | None = None
@@ -133,13 +137,6 @@ class ActuatorGroup:
     override_turned_on: bool = False
     # Entrée de journal différée de la reprise manuelle
     override_log_timer: Timer = field(default_factory=Timer)
-    # Lumières baissées en attendant l'extinction
-    warning: bool = False
-    # Luminosité (0-255) de chaque lumière avant l'avertissement
-    saved_brightness: dict[str, int | None] = field(default_factory=dict)
-    # Dernière bascule marche/arrêt due à la température (ventilateurs)
-    last_temp_switch: float | None = None
-    cycle_timer: Timer = field(default_factory=Timer)
 
     @property
     def override_until(self) -> datetime | None:
@@ -157,8 +154,10 @@ class ActuatorGroup:
 
     def cancel_off_timer(self) -> None:
         self.off_timer.cancel()
-        self.warning = False
-        self.saved_brightness = {}
+
+    def cancel_pending(self) -> None:
+        """Annule tout ce qui est programmé sur le groupe, hors contrôle manuel."""
+        self.cancel_off_timer()
 
     def clear_override(self) -> None:
         self.override_timer.cancel()
@@ -196,6 +195,9 @@ class RoomBase(ABC):
     name: str
     period: str
     sleeping: bool
+    sleeping_until: datetime | None
+    # Effet des lumières éteintes à la main la nuit
+    bedtime_gesture: str
     settings: dict[str, float]
     times: dict[str, time]
     # Type des jours connus (semaine, repos, vacances) ; absent : semaine
@@ -248,6 +250,23 @@ class RoomBase(ABC):
     def lights_held(self) -> bool:
         """Lumière gardée éteinte pendant le réveil du matin."""
 
+    @property
+    @abstractmethod
+    def night_light_lit(self) -> bool:
+        """Veilleuse allumée par Lumina pendant le sommeil en cours."""
+
+    @abstractmethod
+    def _note_lights_on(self) -> None:
+        """Lumières allumées par Lumina : en sommeil, c'est la veilleuse."""
+
+    @abstractmethod
+    def _release_wake_hold(self) -> None:
+        """Met fin au répit du réveil."""
+
+    @abstractmethod
+    def _presence_unknown(self) -> bool:
+        """Les détecteurs existent mais aucun ne donne d'état exploitable."""
+
     @abstractmethod
     def _still_watch(self) -> bool:
         """Un détecteur qui voit les personnes immobiles répond-il ?"""
@@ -283,6 +302,18 @@ class RoomBase(ABC):
     @abstractmethod
     def _check_daylight(self) -> None:
         """Éteint les lumières quand la lumière naturelle suffit durablement."""
+
+    @abstractmethod
+    def _evaluate_lights(self) -> None:
+        """Réapplique les règles des lumières."""
+
+    @abstractmethod
+    def _arm_override(self, group: ActuatorGroup, until: datetime) -> None:
+        """Programme la fin de la reprise manuelle du groupe."""
+
+    @abstractmethod
+    def _clear_climate_saved(self) -> None:
+        """Oublie l'état des clims d'avant l'action en pièce vide."""
 
     @abstractmethod
     def _climate_running(self) -> bool:
@@ -432,26 +463,6 @@ class RoomBase(ABC):
             elif value != wanted:
                 return False
         return True
-
-    # --- Contrôle manuel ---------------------------------------------------
-
-    def _arm_override(self, group: ActuatorGroup, until: datetime) -> None:
-        """Programme la fin de la reprise manuelle du groupe."""
-
-        @callback
-        def _end_override(_now: datetime) -> None:
-            if group.override_until_wake and self._wake_if_due():
-                return  # le réveil a levé ce geste avec les autres
-            if group.override_until_vacant and self.occupied and not self._any_on(group):
-                # Pas d'échéance pour ce geste : seule une limite pour la minuterie.
-                self._arm_override(group, self._next_night_end())
-                return
-            group.clear_override()
-            self._log(f"{group.kind}_override_end")
-            self.async_reevaluate()
-
-        group.override_timer.start_at(self.hass, until, _end_override)
-        self._notify()
 
     # --- Commandes ---------------------------------------------------------
 
