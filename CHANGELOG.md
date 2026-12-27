@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## 0.20.3 — 2026-12-27
 
 - Clim arrêtée, passée en eco ou en consigne relevée dans une pièce vide : elle retrouve son état au retour même si Home Assistant a redémarré entre-temps (toujours dans les 2 h). Une clim changée pendant le redémarrage est laissée telle quelle, et une clim lente à revenir est rétablie dès qu'elle répond.
 - Une mesure de capteur ne réécrit plus que les entités qui suivent la pièce, au lieu de toutes.
