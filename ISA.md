@@ -175,7 +175,7 @@ Why: mesurer le sommet visé : une maison qu'on ne corrige plus.
 ## Remaining Work
 
 - [ ] À examiner : La liste des états « inactifs » d'un maintien de présence existe en double, dans `const.py` et dans la carte. Elles sont identiques aujourd'hui.
-- [ ] À examiner : Une version récente de `habluetooth` a cassé les tests dans un environnement d'essai. La CI pourrait la rencontrer : non vérifié.
+- [x] Une version récente de `habluetooth` cassait les tests avec la version actuelle de Home Assistant : version fixée dans `requirements_test.txt`.
 
 ## Articulation Log
 
