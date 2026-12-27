@@ -59,6 +59,8 @@ class LuminaAutoSwitch(LuminaEntity, SwitchEntity, RestoreEntity):
 class LuminaForcedNightSwitch(LuminaEntity, SwitchEntity, RestoreEntity):
     """Force le mode nuit jusqu'à la fin de la prochaine nuit."""
 
+    _follows_room = True
+
     def __init__(self, entry: LuminaConfigEntry) -> None:
         super().__init__(entry, "forced_night")
 
@@ -86,6 +88,8 @@ class LuminaForcedNightSwitch(LuminaEntity, SwitchEntity, RestoreEntity):
 
 class LuminaSleepSwitch(LuminaEntity, SwitchEntity, RestoreEntity):
     """Met la pièce en sommeil, jusqu'à la prochaine heure de fin de nuit au plus tard."""
+
+    _follows_room = True
 
     def __init__(self, entry: LuminaConfigEntry) -> None:
         super().__init__(entry, "sleeping")

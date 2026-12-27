@@ -12,12 +12,15 @@ from homeassistant.components.sensor import (
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
 
 from . import LuminaConfigEntry
 from .base import parse_datetime
 from .const import KIND_CLIMATE, KIND_FANS, KIND_LIGHTS, ROOM_STATES
 from .entity import LuminaEntity
+
+# Donnée gardée pour le redémarrage : état des clims avant l'action en pièce vide
+_CLIMATE_SAVED = "climate_saved"
 
 
 async def async_setup_entry(
@@ -35,6 +38,7 @@ async def async_setup_entry(
 class LuminaRoomStateSensor(LuminaEntity, SensorEntity, RestoreEntity):
     """État de la pièce : occupée, vide ou en contrôle manuel."""
 
+    _follows_room = True
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = ROOM_STATES
     # Hors de l'historique : les entités choisies, qui ne changent pas, et ce
@@ -72,6 +76,10 @@ class LuminaRoomStateSensor(LuminaEntity, SensorEntity, RestoreEntity):
         await super().async_added_to_hass()
         # Les entrées du Journal de Lumina sont rattachées à ce capteur.
         self._controller.state_entity_id = self.entity_id
+        # Clim mise au repos avant le redémarrage : à rétablir au retour
+        extra = await self.async_get_last_extra_data()
+        if extra is not None:
+            self._controller.restore_climate_snapshot(extra.as_dict().get(_CLIMATE_SAVED))
         last_state = await self.async_get_last_state()
         if last_state is None:
             return
@@ -94,6 +102,11 @@ class LuminaRoomStateSensor(LuminaEntity, SensorEntity, RestoreEntity):
                 )
 
     @property
+    def extra_restore_state_data(self) -> RestoredExtraData:
+        """Gardé pour le redémarrage, sans paraître dans les attributs."""
+        return RestoredExtraData({_CLIMATE_SAVED: self._controller.climate_snapshot})
+
+    @property
     def native_value(self) -> str:
         return self._controller.room_state
 
@@ -105,6 +118,7 @@ class LuminaRoomStateSensor(LuminaEntity, SensorEntity, RestoreEntity):
 class LuminaApparentTemperatureSensor(LuminaEntity, SensorEntity):
     """Température ressentie (indice de chaleur), utilisée pour les ventilateurs."""
 
+    _follows_room = True
     _attr_device_class = SensorDeviceClass.TEMPERATURE
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS

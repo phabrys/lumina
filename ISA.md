@@ -3,7 +3,7 @@ name: "Lumina"
 task: "Projet Lumina : état idéal"
 slug: lumina
 phase: scoping
-progress: 0/23
+progress: 0/25
 started: 2026-12-27T14:30:00Z
 updated: 2026-12-27T14:30:00Z
 ---
@@ -101,6 +101,8 @@ Les automatisations écrites à la main se dupliquent d'une pièce à l'autre et
 | ISC-21 | manual | compter les entrées « contrôle manuel » du Journal, pièce par pièce, sur 30 jours | seuil à confirmer | manual | literal |
 | ISC-22 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_sleep.py -k "climate or fan"` | literal |
 | ISC-23 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_controller.py -k "disable_switch"` | literal |
+| ISC-24 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_climate_restart.py` | literal |
+| ISC-25 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_notifications.py` | literal |
 
 ## Harness
 
@@ -115,6 +117,7 @@ Why: tenir les promesses communes à toutes les pièces, y compris quand la mais
 - [ ] ISC-2: Une partie du contrôleur n'utilise que ses propres noms et ceux du contrat `RoomBase`.
 - [ ] ISC-3: Une occupation, un geste manuel et un sommeil en cours survivent à un redémarrage.
 - [ ] ISC-4: Le typage strict et le lint passent sans exception nouvelle.
+- [ ] ISC-25: Une mesure de capteur ne réécrit que les entités qui suivent la pièce ; un réglage changé s'affiche aussitôt.
 
 ### F1 · Présence
 Why: savoir si quelqu'un est là, même quand le capteur hésite ou se tait.
@@ -136,6 +139,7 @@ Why: garder la pièce agréable quand on y est, et ne pas climatiser une pièce 
 
 - [ ] ISC-12: La vitesse suit la température ressentie, avec un écart d'arrêt qui évite les bascules.
 - [ ] ISC-13: En pièce vide, la clim suit le réglage choisi et retrouve son état au retour dans les 2 h.
+- [ ] ISC-24: Un redémarrage pendant l'absence ne l'empêche pas de retrouver cet état, sauf si elle a été changée entre-temps.
 
 ### F4 · Contrôle manuel
 Why: laisser le dernier mot à la personne présente.
@@ -171,6 +175,7 @@ Why: mesurer le sommet visé : une maison qu'on ne corrige plus.
 - 2026-12-27 : critères tirés du README, du code et des tests existants ; aucun n'est encore ratifié.
 - 2026-12-27 : la phrase L3, déduite du dépôt, a été validée ; L2 et L1 en sont le développement, encore à relire.
 - 2026-12-27 : la structure en classes assemblées par `RoomController` est gardée ; des objets indépendants coûteraient cher pour un gain faible.
+- 2026-12-27 : l'état des clims d'avant la pièce vide est gardé avec le capteur d'état (données de restauration, hors attributs). Une clim changée pendant le redémarrage est laissée telle quelle.
 
 ## Remaining Work
 

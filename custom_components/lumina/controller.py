@@ -241,13 +241,19 @@ class RoomController(
     # ------------------------------------------------------------------
 
     @callback
-    def async_add_listener(self, update_callback: Callable[[], None]) -> CALLBACK_TYPE:
-        """Enregistre une entité à notifier à chaque changement d'état."""
-        self._listeners.append(update_callback)
+    def async_add_listener(
+        self, update_callback: Callable[[], None], *, settings: bool = False
+    ) -> CALLBACK_TYPE:
+        """Enregistre une entité à notifier quand la pièce change.
+
+        Avec `settings`, elle ne l'est que lorsqu'un réglage change.
+        """
+        listeners = self._setting_listeners if settings else self._listeners
+        listeners.append(update_callback)
 
         @callback
         def remove() -> None:
-            self._listeners.remove(update_callback)
+            listeners.remove(update_callback)
 
         return remove
 
@@ -399,6 +405,7 @@ class RoomController(
     @callback
     def async_reevaluate(self) -> None:
         """Réapplique les règles à l'état courant de la pièce."""
+        self._verify_climate_snapshot()
         if self.occupied:
             self._evaluate_lights()
             self._evaluate_fans()
@@ -564,6 +571,8 @@ class RoomController(
             new_state = event.data["new_state"]
             if old_state is None or new_state is None or old_state.state != new_state.state:
                 self._turning_on.pop(event.data["entity_id"], None)  # l'appareil a répondu
+            if group.kind == KIND_CLIMATE and self._climate_unverified and self.hass.is_running:
+                self.async_reevaluate()  # clim de retour après un redémarrage ?
             if (
                 old_state is None
                 or new_state is None
