@@ -287,6 +287,11 @@ class ClimateControl(RoomBase):
         self._log("climate_restored")
         return True
 
+    @property
+    def climate_restore_at(self) -> datetime | None:
+        """Relance de la clim annoncée ; None si personne n'est là pour en profiter."""
+        return self._climate_restore_timer.at if self.occupied_or_presumed else None
+
     def _delay_climate_restore(self, delay: float) -> None:
         """Compresseur à peine arrêté : la clim repart un peu plus tard."""
         if self._climate_restore_timer.active:

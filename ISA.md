@@ -3,7 +3,7 @@ name: "Lumina"
 task: "Projet Lumina : état idéal"
 slug: lumina
 phase: scoping
-progress: 0/29
+progress: 0/31
 started: 2026-12-27T14:30:00Z
 updated: 2026-12-27T14:30:00Z
 ---
@@ -107,6 +107,8 @@ Les automatisations écrites à la main se dupliquent d'une pièce à l'autre et
 | ISC-27 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_quick_return.py -k "restart"` | literal |
 | ISC-28 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_sensor_alerts.py` | literal |
 | ISC-29 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_felt_temperature.py` | literal |
+| ISC-30 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_last_action.py -k "action"` | literal |
+| ISC-31 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_last_action.py -k "restart_time or not_an_action"` | literal |
 
 ## Harness
 
@@ -166,6 +168,8 @@ Why: ajouter une pièce et comprendre ses décisions sans lire le code.
 
 - [ ] ISC-18: L'ajout d'une pièce propose d'office ses capteurs et ses appareils.
 - [ ] ISC-19: Chaque décision est inscrite au Journal avec sa raison, en français et en anglais.
+- [ ] ISC-30: Le capteur d'état donne la dernière action de Lumina avec sa raison et son heure, échec compris, et la garde après un redémarrage.
+- [ ] ISC-31: Les délais publiés sont ceux qui s'appliqueront, retours rapides compris, et la relance différée de la clim est annoncée avec son heure.
 - [ ] ISC-20: Le capteur d'état publie les entités, les échéances et l'hystérésis que lit Lumina Card.
 
 ### F7 · Vie réelle
@@ -186,6 +190,7 @@ Why: mesurer le sommet visé : une maison qu'on ne corrige plus.
 - 2026-12-27 : l'état des clims d'avant la pièce vide est gardé avec le capteur d'état (données de restauration, hors attributs). Une clim changée pendant le redémarrage est laissée telle quelle.
 
 - 2026-12-27 : les retours rapides, réservés aux lumières jusque-là, s'appliquent aussi aux ventilateurs et à la clim : un historique réel montrait la moitié des arrêts annulés en quelques minutes. Chaque groupe apprend séparément.
+- 2026-12-27 : la dernière action publiée reprend le texte du Journal, dans la langue de Home Assistant. Ni les gestes manuels, ni les changements de période ou de délai ne comptent comme une action.
 
 ## Remaining Work
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+import asyncio
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -37,7 +38,7 @@ from .const import (
     PERIOD_NIGHT,
 )
 from .heat import apparent_temperature
-from .messages import message
+from .messages import ACTIONS, message
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -234,6 +235,9 @@ class RoomBase(ABC):
         # Allumages demandés et pas encore confirmés, avec leur instant d'envoi
         self._turning_on: dict[str, datetime] = {}
         self._last_logs: dict[str, datetime] = {}
+        # Dernière action de Lumina dans la pièce, telle que l'écrit le Journal
+        self.last_action: str | None = None
+        self.last_action_at: datetime | None = None
         # Entités à réécrire : celles qui suivent la pièce, et ses réglages
         self._listeners: list[Callable[[], None]] = []
         self._setting_listeners: list[Callable[[], None]] = []
@@ -540,6 +544,8 @@ class RoomBase(ABC):
                 ", ".join(entity_ids),
                 err,
             )
+            # Un échec immédiat s'écrit après l'action annoncée, pas avant.
+            await asyncio.sleep(0)
             # Pièce déchargée entre-temps : le Journal ne concerne plus ce contrôleur.
             if self._stopped:
                 return
@@ -550,6 +556,7 @@ class RoomBase(ABC):
                 entities=", ".join(entity_ids),
                 error=err,
             )
+            self._notify()
 
     # --- Journal et notifications -----------------------------------------
 
@@ -561,8 +568,12 @@ class RoomBase(ABC):
 
         Avec `throttle`, les entrées de même nature sont espacées d'au moins
         LOG_THROTTLE secondes (ajustements de vitesse fréquents, par exemple).
+        La dernière action, elle, est toujours tenue à jour.
         """
         text = self._message(key, **values)
+        if key in ACTIONS:
+            self.last_action = text
+            self.last_action_at = dt_util.utcnow()
         _LOGGER.debug("%s : %s", self.name, text)
         if throttle is not None:
             now = dt_util.utcnow()
@@ -578,6 +589,13 @@ class RoomBase(ABC):
         if self.state_entity_id:
             data["entity_id"] = self.state_entity_id
         self.hass.bus.async_fire(_EVENT_LOGBOOK_ENTRY, data)
+
+    @callback
+    def restore_last_action(self, text: str, at: datetime) -> None:
+        """Action d'avant le redémarrage, sauf si Lumina a déjà agi depuis."""
+        if self.last_action is None:
+            self.last_action = text
+            self.last_action_at = at
 
     @callback
     def _notify(self) -> None:

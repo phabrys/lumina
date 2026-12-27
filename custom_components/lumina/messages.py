@@ -174,11 +174,49 @@ MESSAGES: Final[dict[str, dict[str, str]]] = {
 }
 
 
+# Messages qui disent ce que Lumina vient de faire à un appareil (ou n'a pas
+# réussi à faire) : le capteur d'état garde le dernier pour les cartes.
+ACTIONS: Final = frozenset(
+    {
+        "lights_restored",
+        "lights_on",
+        "lights_off_daylight",
+        "lights_off_sun_up",
+        "lights_warning",
+        "lights_off_vacant",
+        "fans_on",
+        "fans_on_speed",
+        "fans_off_temperature",
+        "fans_speed",
+        "fans_off_vacant",
+        "fans_off_climate",
+        "fans_mix",
+        "climate_off_vacant",
+        "climate_eco_vacant",
+        "climate_setback_vacant",
+        "climate_restored",
+        "climate_on_evening",
+        "service_failed",
+    }
+)
+
+
+class _CommaFloat(float):
+    """Nombre écrit avec une virgule décimale."""
+
+    def __format__(self, spec: str) -> str:
+        return super().__format__(spec).replace(".", ",")
+
+
 def message(language: str, key: str, **values: Any) -> str:
     """Message `key` dans la langue donnée (« fr-CA » → « fr »), anglais à défaut.
 
     Un message absent d'une traduction est lui aussi donné en anglais.
     """
-    catalog = MESSAGES.get(language.split("-")[0].lower(), {})
-    template = catalog.get(key) or MESSAGES[DEFAULT_LANGUAGE][key]
+    base = language.split("-")[0].lower()
+    template = MESSAGES.get(base, {}).get(key)
+    if template is None:
+        template = MESSAGES[DEFAULT_LANGUAGE][key]
+    elif base == "fr":
+        values = {k: _CommaFloat(v) if isinstance(v, float) else v for k, v in values.items()}
     return template.format(**values)
