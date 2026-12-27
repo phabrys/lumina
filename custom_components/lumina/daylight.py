@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from homeassistant.const import SERVICE_TURN_OFF
-from homeassistant.core import callback
+from homeassistant.core import Event, EventStateChangedData, callback
 from homeassistant.util import dt as dt_util
 
 from .base import RoomBase, Timer, parse_datetime
@@ -58,6 +58,14 @@ class DaylightControl(RoomBase):
             return False
         delay = timedelta(minutes=self.settings[SETTING_SUNRISE_DELAY])
         return rising is None or now >= rising - timedelta(days=1) + delay
+
+    def _is_dark(self) -> bool:
+        """Fait-il assez sombre pour allumer ?"""
+        lux = self._numeric_state(self.illuminance)
+        if lux is not None:
+            return lux < self.settings[SETTING_LUX_THRESHOLD]
+        # Pas de capteur choisi, ou capteur muet : on se fie au soleil.
+        return not self._sun_up()
 
     def _daylight_enough(self) -> bool:
         """La lumière naturelle suffit-elle à éteindre ?
@@ -129,3 +137,19 @@ class DaylightControl(RoomBase):
         self._daylight_timer.cancel()
         self._relock_timer.cancel()
         self.daylight_locked = False
+
+    # --- Événements -------------------------------------------------------
+
+    @callback
+    def _on_sun(self, _event: Event[EventStateChangedData]) -> None:
+        self._follow_sun()
+
+    def _follow_sun(self) -> None:
+        """Réévalue les lumières quand l'avis du soleil change."""
+        up = self._sun_up()
+        if up == self._sun_was_up:
+            return
+        self._sun_was_up = up
+        if self.occupied:
+            self._evaluate_lights()
+        self._notify()

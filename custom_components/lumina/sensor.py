@@ -55,6 +55,7 @@ class LuminaRoomStateSensor(LuminaEntity, SensorEntity, RestoreEntity):
             "fans",
             "climates",
             "effective_temperature",
+            "temperature_hysteresis",
             "vacancy_at",
             "lights_off_at",
             "lights_off_delay",
