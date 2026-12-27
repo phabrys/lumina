@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## 0.20.5 — 2026-12-27
 
 - Au redémarrage, la température pouvait arriver juste avant l'humidité : Lumina la prenait pour la température ressentie et arrêtait les ventilateurs pour 5 min. Tant que l'humidité est inconnue, il ne les arrête plus à cause de la température.
 
