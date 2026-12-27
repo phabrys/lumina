@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## 0.20.4 — 2026-12-27
 
 - Ventilateurs et clim : un retour rapide double le délai d'arrêt suivant, comme pour les lumières. Ventilateurs : retour en moins de 5 min, jusqu'à 30 min de délai. Clim : retour en moins de 10 min, jusqu'à 1 h. Chacun apprend séparément, et une absence d'au moins 30 min remet le délai réglé.
 - Clim arrêtée en pièce vide : elle ne repart pas avant 3 min, pour ménager son compresseur. Le Journal l'annonce.
