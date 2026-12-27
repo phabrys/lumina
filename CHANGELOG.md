@@ -1,5 +1,9 @@
 # Changelog
 
+## À venir
+
+- Au redémarrage, la température pouvait arriver juste avant l'humidité : Lumina la prenait pour la température ressentie et arrêtait les ventilateurs pour 5 min. Tant que l'humidité est inconnue, il ne les arrête plus à cause de la température.
+
 ## 0.20.4 — 2026-12-27
 
 - Ventilateurs et clim : un retour rapide double le délai d'arrêt suivant, comme pour les lumières. Ventilateurs : retour en moins de 5 min, jusqu'à 30 min de délai. Clim : retour en moins de 10 min, jusqu'à 1 h. Chacun apprend séparément, et une absence d'au moins 30 min remet le délai réglé.

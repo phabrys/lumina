@@ -471,7 +471,7 @@
     },
     "climate_sensor_unavailable": {
       "title": "{room}: temperature or humidity sensor unavailable",
-      "description": "Lumina has received nothing from {sensors} for more than an hour. Check the batteries or the device's connection. Without a temperature, the fans no longer start on their own; without humidity, Lumina relies on the measured temperature."
+      "description": "Lumina has received nothing from {sensors} for more than an hour. Check the batteries or the device's connection. Without a temperature, the fans no longer start on their own; without humidity, Lumina relies on the measured temperature to start them, and only stops them when the room is empty."
     }
   }
 }
