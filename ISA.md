@@ -3,7 +3,7 @@ name: "Lumina"
 task: "Projet Lumina : état idéal"
 slug: lumina
 phase: scoping
-progress: 0/31
+progress: 0/32
 started: 2026-12-27T14:30:00Z
 updated: 2026-12-27T14:30:00Z
 ---
@@ -109,6 +109,7 @@ Les automatisations écrites à la main se dupliquent d'une pièce à l'autre et
 | ISC-29 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_felt_temperature.py` | literal |
 | ISC-30 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_last_action.py -k "action"` | literal |
 | ISC-31 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_last_action.py -k "restart_time or not_an_action"` | literal |
+| ISC-32 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_last_action.py -k "silence"` | literal |
 
 ## Harness
 
@@ -170,6 +171,7 @@ Why: ajouter une pièce et comprendre ses décisions sans lire le code.
 - [ ] ISC-19: Chaque décision est inscrite au Journal avec sa raison, en français et en anglais.
 - [ ] ISC-30: Le capteur d'état donne la dernière action de Lumina avec sa raison et son heure, échec compris, et la garde après un redémarrage.
 - [ ] ISC-31: Les délais publiés sont ceux qui s'appliqueront, retours rapides compris, et la relance différée de la clim est annoncée avec son heure.
+- [ ] ISC-32: Le début d'une panne de température ou d'humidité est publié et survit à un redémarrage.
 - [ ] ISC-20: Le capteur d'état publie les entités, les échéances et l'hystérésis que lit Lumina Card.
 
 ### F7 · Vie réelle

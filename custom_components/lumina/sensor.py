@@ -94,6 +94,9 @@ class LuminaRoomStateSensor(LuminaEntity, SensorEntity, RestoreEntity):
         action, action_at = attrs.get("last_action"), parse_datetime(attrs.get("last_action_at"))
         if action and action_at is not None:
             self._controller.restore_last_action(action, action_at)
+        silent_since = parse_datetime(attrs.get("climate_sensor_silent_since"))
+        if silent_since is not None:
+            self._controller.restore_sensor_silence(silent_since)
         # Réveil en cours (« lights_held_until » en 0.10.1)
         held_until = parse_datetime(attrs.get("wake_hold_until") or attrs.get("lights_held_until"))
         if held_until is not None:

@@ -203,3 +203,31 @@ async def test_last_action_gives_the_felt_temperature(hass: HomeAssistant) -> No
     text = _room(hass, entry).attributes["last_action"]
     assert "°C ressentis" in text
     assert "." not in text
+
+
+@pytest.mark.parametrize("state", ["unavailable", "22"])
+async def test_sensor_silence_start_survives_a_restart(hass: HomeAssistant, state: str) -> None:
+    at = (dt_util.utcnow() - timedelta(days=3)).isoformat()
+    _start_states(hass, present="off")
+    hass.states.async_set(TEMP, state)
+    entry = await _setup_after_restart(
+        hass, False, {"climate_sensor_silent_since": at}, **{CONF_TEMPERATURE: TEMP}
+    )
+    since = _room(hass, entry).attributes["climate_sensor_silent_since"]
+    if state == "22":
+        assert since is None  # il répond : la panne est finie
+        return
+    assert dt_util.parse_datetime(str(since)) == dt_util.parse_datetime(at)
+    await _state(hass, TEMP, "22")
+    assert _room(hass, entry).attributes["climate_sensor_silent_since"] is None
+
+
+async def test_sensor_silence_starts_when_the_sensor_stops(hass: HomeAssistant, daytime) -> None:
+    _start_states(hass, present="off")
+    hass.states.async_set(TEMP, "22")
+    entry = await _setup(hass, **{CONF_TEMPERATURE: TEMP})
+    assert _room(hass, entry).attributes["climate_sensor_silent_since"] is None
+    daytime.tick(timedelta(minutes=5))
+    await _state(hass, TEMP, "unavailable")
+    since = _room(hass, entry).attributes["climate_sensor_silent_since"]
+    assert dt_util.parse_datetime(str(since)) == dt_util.utcnow()

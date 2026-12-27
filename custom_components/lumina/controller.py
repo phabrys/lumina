@@ -313,6 +313,11 @@ class RoomController(
         self.fans_with_climate = mode
         self._refresh(reevaluate)
 
+    @callback
+    def restore_sensor_silence(self, since: datetime) -> None:
+        """Panne de température ou d'humidité commencée avant le redémarrage."""
+        self._climate_sensor_alert.restore_since(since)
+
     @property
     def room_state(self) -> str:
         if self.sleeping:
@@ -399,6 +404,8 @@ class RoomController(
             "illuminance_sensor": self.illuminance,
             "temperature_sensor": self.temperature,
             "humidity_sensor": self.humidity,
+            # Température ou humidité muettes : depuis quand
+            "climate_sensor_silent_since": self._climate_sensor_alert.since,
             "lights": lights.entity_ids,
             "fans": fans.entity_ids,
             "climates": climate.entity_ids,
