@@ -6,17 +6,15 @@ from datetime import datetime
 import logging
 
 from homeassistant.core import Event, EventStateChangedData, callback
-from homeassistant.helpers import issue_registry as ir
 
 from .base import INVALID_STATES, RoomBase, Timer
 from .const import (
-    DOMAIN,
     HOLD_INACTIVE_STATES,
     ISSUE_PRESENCE_UNAVAILABLE,
-    PRESENCE_ISSUE_DELAY,
     SETTING_VACANCY_CONFIRM,
     SLEEP_RECENT_PRESENCE,
 )
+from .health import SilenceAlert, silent_entities
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,9 +44,9 @@ class PresenceControl(RoomBase):
         self.presence_hold = presence_hold
         self.occupied = False
         # Panne de détecteur signalée dans les Réparations, propre à la pièce
-        self._issue_id = f"{ISSUE_PRESENCE_UNAVAILABLE}_{issue_suffix}"
-        self._issue_timer = Timer()
-        self._issue_raised = False
+        self._presence_alert = SilenceAlert(
+            self.hass, ISSUE_PRESENCE_UNAVAILABLE, issue_suffix, self.name, presence
+        )
         # Confirmation d'absence en cours, et instant où la présence a cessé
         self._vacancy = Timer()
         self._presence_lost_at: float | None = None
@@ -60,7 +58,7 @@ class PresenceControl(RoomBase):
 
     def _stop_presence(self) -> None:
         self._cancel_vacancy()
-        self._issue_timer.cancel()
+        self._presence_alert.cancel()
 
     @callback
     def restore_occupied(self) -> None:
@@ -77,11 +75,7 @@ class PresenceControl(RoomBase):
 
     def _dead_presence(self) -> list[str]:
         """Détecteurs de présence sans état exploitable."""
-        return [
-            entity_id
-            for entity_id in self.presence
-            if (state := self.hass.states.get(entity_id)) is None or state.state in INVALID_STATES
-        ]
+        return silent_entities(self.hass, self.presence)
 
     def _presence_unknown(self) -> bool:
         """Les détecteurs existent mais aucun ne donne d'état exploitable."""
@@ -118,39 +112,6 @@ class PresenceControl(RoomBase):
             or self.hass.loop.time() - self._vacant_since <= SLEEP_RECENT_PRESENCE
         )
 
-    def _check_presence_health(self) -> None:
-        """Signale dans les Réparations un détecteur muet depuis une heure."""
-        if not self._dead_presence():
-            self._issue_timer.cancel()
-            if self._issue_raised:
-                ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
-                self._issue_raised = False
-            return
-        if self._issue_raised or self._issue_timer.active:
-            return
-
-        @callback
-        def _raise(_now: datetime) -> None:
-            dead = self._dead_presence()
-            if not dead:
-                return
-            names = []
-            for entity_id in dead:
-                state = self.hass.states.get(entity_id)
-                names.append(state.name if state is not None else entity_id)
-            ir.async_create_issue(
-                self.hass,
-                DOMAIN,
-                self._issue_id,
-                is_fixable=False,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key=ISSUE_PRESENCE_UNAVAILABLE,
-                translation_placeholders={"room": self.name, "sensors": ", ".join(names)},
-            )
-            self._issue_raised = True
-
-        self._issue_timer.start(self.hass, PRESENCE_ISSUE_DELAY, _raise)
-
     # --- Événements --------------------------------------------------------
 
     @callback
@@ -158,7 +119,7 @@ class PresenceControl(RoomBase):
         new_state = event.data["new_state"]
         is_detector = event.data["entity_id"] in self.presence
         if is_detector:
-            self._check_presence_health()
+            self._presence_alert.check()
         if is_detector and (new_state is None or new_state.state in INVALID_STATES):
             # Détecteur muet (redémarrage de Zigbee2MQTT…) : il ne dit pas que
             # la pièce est vide, l'occupation en cours est conservée.

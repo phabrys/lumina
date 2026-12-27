@@ -1,5 +1,12 @@
 # Changelog
 
+## À venir
+
+- Ventilateurs et clim : un retour rapide double le délai d'arrêt suivant, comme pour les lumières. Ventilateurs : retour en moins de 5 min, jusqu'à 30 min de délai. Clim : retour en moins de 10 min, jusqu'à 1 h. Chacun apprend séparément, et une absence d'au moins 30 min remet le délai réglé.
+- Clim arrêtée en pièce vide : elle ne repart pas avant 3 min, pour ménager son compresseur. Le Journal l'annonce.
+- Un capteur de température ou d'humidité muet depuis plus d'une heure est signalé dans les Réparations, comme un détecteur de présence.
+- Une panne de détecteur signalée avant un rechargement de la pièce disparaît bien quand le détecteur répond de nouveau.
+
 ## 0.20.3 — 2026-12-27
 
 - Clim arrêtée, passée en eco ou en consigne relevée dans une pièce vide : elle retrouve son état au retour même si Home Assistant a redémarré entre-temps (toujours dans les 2 h). Une clim changée pendant le redémarrage est laissée telle quelle, et une clim lente à revenir est rétablie dès qu'elle répond.

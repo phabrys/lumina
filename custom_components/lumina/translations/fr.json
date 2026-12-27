@@ -468,6 +468,10 @@
     "presence_unavailable": {
       "title": "{room} : détecteur de présence indisponible",
       "description": "Lumina ne reçoit plus rien de : {sensors}, depuis plus d'une heure. Vérifie les piles ou la connexion de l'appareil. Tant qu'aucun détecteur de la pièce ne répond, Lumina n'éteint plus rien parce que la pièce semble vide."
+    },
+    "climate_sensor_unavailable": {
+      "title": "{room} : capteur de température ou d'humidité indisponible",
+      "description": "Lumina ne reçoit plus rien de : {sensors}, depuis plus d'une heure. Vérifie les piles ou la connexion de l'appareil. Sans température, les ventilateurs ne démarrent plus seuls ; sans humidité, Lumina se fie à la température mesurée."
     }
   }
 }

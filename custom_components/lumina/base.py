@@ -123,6 +123,10 @@ class ActuatorGroup:
     enabled: bool = True
     # Tous allumés, ou seulement si aucun ne l'est déjà
     mode: str = MODE_ALL
+    # Multiplicateur du délai d'extinction, doublé à chaque retour rapide
+    off_delay_factor: int = 1
+    # Dernière extinction automatique en pièce vide (voir off_delay.py)
+    auto_off_at: datetime | None = None
     # Extinction programmée (ou fin de l'avertissement)
     off_timer: Timer = field(default_factory=Timer)
     # Fin de la reprise manuelle (voir overrides.py)
@@ -151,6 +155,11 @@ class ActuatorGroup:
     def active(self) -> bool:
         """Le groupe est-il piloté automatiquement en ce moment ?"""
         return bool(self.entity_ids) and self.enabled and not self.overridden
+
+    @property
+    def turning_off(self) -> bool:
+        """Extinction déjà commencée (avertissement des lumières) ?"""
+        return False
 
     def cancel_off_timer(self) -> None:
         self.off_timer.cancel()
@@ -284,6 +293,10 @@ class RoomBase(ABC):
     @abstractmethod
     def _note_room_return(self) -> None:
         """Quelqu'un revient dans la pièce : le délai d'extinction s'adapte."""
+
+    @abstractmethod
+    def _note_auto_off(self, group: ActuatorGroup) -> None:
+        """Groupe éteint (ou clim mise au repos) parce que la pièce est vide."""
 
     @abstractmethod
     def _room_vacated(self) -> None:

@@ -123,12 +123,12 @@ OVERRIDE_DEBOUNCE: Final = 5  # s
 # sans que la confirmation passe pour un geste manuel
 CONFIRMATION_WINDOW: Final = 60  # s
 
-# Retour peu après une extinction automatique : le délai suivant double, jusqu'à
-# ce plafond (sans jamais raccourcir un délai réglé plus long). Une longue absence
-# le remet à sa valeur.
-LIGHTS_QUICK_RETURN: Final = 300  # s
-LIGHTS_LONG_ABSENCE: Final = 1800  # s
-LIGHTS_MAX_OFF_DELAY: Final = 900  # s
+# Retour peu après une extinction automatique : le délai suivant du groupe
+# double, jusqu'à ce plafond (sans jamais raccourcir un délai réglé plus long).
+# Une longue absence le remet à sa valeur.
+QUICK_RETURN: Final[dict[str, int]] = {KIND_LIGHTS: 300, KIND_FANS: 300, KIND_CLIMATE: 600}  # s
+MAX_OFF_DELAY: Final[dict[str, int]] = {KIND_LIGHTS: 900, KIND_FANS: 1800, KIND_CLIMATE: 3600}  # s
+LONG_ABSENCE: Final = 1800  # s
 
 # Soleil : remplace le capteur de luminosité absent ou muet
 SUN_ENTITY: Final = "sun.sun"
@@ -217,9 +217,10 @@ LEGACY_NIGHT_OVERRIDE_SWITCH: Final = "night_override_until_morning"
 # pièce que si quelqu'un y a été détecté depuis au plus ce délai
 SLEEP_RECENT_PRESENCE: Final = 1800  # s
 
-# Détecteur de présence muet depuis ce délai : signalé dans les Réparations
-PRESENCE_ISSUE_DELAY: Final = 3600  # s
+# Capteur muet depuis ce délai : signalé dans les Réparations
+SENSOR_ISSUE_DELAY: Final = 3600  # s
 ISSUE_PRESENCE_UNAVAILABLE: Final = "presence_unavailable"
+ISSUE_CLIMATE_SENSOR_UNAVAILABLE: Final = "climate_sensor_unavailable"
 
 # Hystérésis appliquée à la température pour éviter les bascules répétées
 TEMP_HYSTERESIS: Final = 1.0
@@ -254,6 +255,8 @@ DEFAULT_CLIMATE_ACTIONS: Final[dict[str, str]] = {
 CLIMATE_SETBACK: Final = 2.0  # °C
 # Au retour dans la pièce, l'état d'avant l'action n'est rétabli que dans ce délai
 CLIMATE_RESTORE_WINDOW: Final = 7200  # s
+# Clim arrêtée : durée minimale avant de la relancer, pour ménager le compresseur
+CLIMATE_MIN_OFF: Final = 180  # s
 # Modes où la clim n'agit pas sur la température de la pièce
 CLIMATE_IDLE_MODES: Final = frozenset({"off", "fan_only"})
 

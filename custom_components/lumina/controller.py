@@ -49,6 +49,7 @@ from .const import (
     DEFAULT_CLIMATE_ACTIONS,
     DEFAULT_SETTINGS,
     DEFAULT_TIMES,
+    ISSUE_CLIMATE_SENSOR_UNAVAILABLE,
     KIND_CLIMATE,
     KIND_FANS,
     KIND_LIGHTS,
@@ -67,7 +68,9 @@ from .const import (
 from .daylight import DaylightControl
 from .days import DayControl
 from .fans import FanControl
+from .health import SilenceAlert
 from .lights import LightControl
+from .off_delay import OffDelayControl
 from .overrides import OverrideControl, changed_fields
 from .periods import PeriodControl
 from .presence import PresenceControl
@@ -82,6 +85,7 @@ class RoomController(
     DaylightControl,
     DayControl,
     PresenceControl,
+    OffDelayControl,
     PeriodControl,
     OverrideControl,
 ):
@@ -138,6 +142,15 @@ class RoomController(
         self.illuminance: str | None = config.get(CONF_ILLUMINANCE)
         self.temperature: str | None = config.get(CONF_TEMPERATURE)
         self.humidity: str | None = config.get(CONF_HUMIDITY)
+        # Température ou humidité muettes : les ventilateurs ne suivent plus la chaleur
+        self._climate_sensor_alert = SilenceAlert(
+            hass,
+            ISSUE_CLIMATE_SENSOR_UNAVAILABLE,
+            entry_id or name,
+            name,
+            [e for e in (self.temperature, self.humidity) if e],
+        )
+        self._init_off_delay()
         self._init_lights(list(config.get(CONF_LIGHTS, [])))
         self._init_fans(list(config.get(CONF_FANS, [])))
         self.groups: dict[str, ActuatorGroup] = {
@@ -200,7 +213,8 @@ class RoomController(
         self._unsubs.append(async_track_time_change(self.hass, self._on_minute, second=0))
         self._unsubs.append(async_at_started(self.hass, self._on_started))
         self._schedule_day_kinds()
-        self._check_presence_health()
+        self._presence_alert.check()
+        self._climate_sensor_alert.check()
 
     @callback
     def async_stop(self) -> None:
@@ -214,6 +228,8 @@ class RoomController(
             group.clear_override()
         self._reset_daylight()
         self._stop_presence()
+        self._stop_climate()
+        self._climate_sensor_alert.cancel()
         self._release_wake_hold()
 
     def _track(
@@ -346,11 +362,9 @@ class RoomController(
             "effective_temperature": self._effective_temperature(),
             "lights_override_until": lights.override_until,
             "fans_override_until": fans.override_until,
-            "lights_off_delay_factor": self.lights_off_delay_factor,
+            "lights_off_delay_factor": lights.off_delay_factor,
             # Délai réel (s) pour la période en cours, retours rapides compris
-            "lights_off_delay": self._lights_off_delay(
-                self._setting(lights.off_delay_key, lights.night_off_delay_key)
-            ),
+            "lights_off_delay": self._off_delay(lights),
             "lights_off_pending": lights.off_timer.active,
             "lights_off_at": lights.off_timer.at,
             "fans_off_at": fans.off_timer.at,
@@ -458,11 +472,8 @@ class RoomController(
 
     def _schedule_off(self, group: ActuatorGroup) -> None:
         group.cancel_pending()
-        delay = self._setting(group.off_delay_key, group.night_off_delay_key)
-        if group.kind == KIND_LIGHTS:
-            delay = self._lights_off_delay(delay)
         # Le délai court depuis la fin réelle de présence, pas depuis la confirmation.
-        delay = max(delay - self._off_delay_credit, 0)
+        delay = max(self._off_delay(group) - self._off_delay_credit, 0)
 
         @callback
         def _delay_elapsed(_now: datetime) -> None:
@@ -489,6 +500,7 @@ class RoomController(
         if group is self.light_group:
             self._turn_off_lights()
             return
+        self._note_auto_off(group)
         self._call(group, SERVICE_TURN_OFF)
         self._log(f"{group.kind}_off_vacant")
 
@@ -556,6 +568,7 @@ class RoomController(
 
     @callback
     def _on_environment(self, _event: Event[EventStateChangedData]) -> None:
+        self._climate_sensor_alert.check()
         if self.occupied:
             self._evaluate_lights()
         if self.occupied_or_presumed:
