@@ -3,7 +3,7 @@ name: "Lumina"
 task: "Projet Lumina : état idéal"
 slug: lumina
 phase: scoping
-progress: 0/28
+progress: 0/29
 started: 2026-12-27T14:30:00Z
 updated: 2026-12-27T14:30:00Z
 ---
@@ -106,6 +106,7 @@ Les automatisations écrites à la main se dupliquent d'une pièce à l'autre et
 | ISC-26 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_quick_return.py -k "learn or forget or slow"` | literal |
 | ISC-27 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_quick_return.py -k "restart"` | literal |
 | ISC-28 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_sensor_alerts.py` | literal |
+| ISC-29 | bash | la commande réussit | 0 échec | `uv run pytest -q tests/test_felt_temperature.py` | literal |
 
 ## Harness
 
@@ -128,6 +129,7 @@ Why: savoir si quelqu'un est là, même quand le capteur hésite ou se tait.
 - [ ] ISC-5: Une coupure du détecteur plus courte que la confirmation n'éteint rien et ne lève pas le contrôle manuel.
 - [ ] ISC-6: Un détecteur indisponible garde l'occupation en cours et ouvre une réparation.
 - [ ] ISC-28: Un capteur de température ou d'humidité muet depuis une heure ouvre une réparation, refermée à son retour.
+- [ ] ISC-29: Une humidité inconnue, au redémarrage par exemple, n'arrête pas des ventilateurs en marche dans une pièce occupée.
 - [ ] ISC-7: Un maintien de présence prolonge une présence sans jamais la déclencher.
 
 ### F2 · Lumières

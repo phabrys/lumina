@@ -87,6 +87,10 @@ class FanControl(RoomBase):
                 want_on = None  # capteur indisponible : on ne touche à rien
             elif temp >= threshold:
                 want_on = True
+            elif self.humidity is not None and self.apparent_temperature is None:
+                # Humidité muette (au démarrage surtout) : la température seule
+                # sous-estime la chaleur, on n'arrête rien sur cette base.
+                want_on = None
             elif temp <= threshold - TEMP_HYSTERESIS:
                 want_on = False
             else:
