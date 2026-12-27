@@ -75,7 +75,7 @@ async def _arrive(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
 
-async def test_reload_keeps_what_was_saved(hass: HomeAssistant) -> None:
+async def test_reload_keeps_what_was_saved(hass: HomeAssistant, daytime) -> None:
     """De bout en bout : arrêt en pièce vide, rechargement, retour."""
     turn_off = async_mock_service(hass, "climate", "turn_off")
     set_mode = async_mock_service(hass, "climate", "set_hvac_mode")
@@ -98,6 +98,7 @@ async def test_reload_keeps_what_was_saved(hass: HomeAssistant) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert _room(hass, entry).attributes["climate_vacant_applied"] == "off"
+    daytime.tick(timedelta(minutes=3))  # durée minimale d'arrêt écoulée
     assert set_mode == []
     await _arrive(hass)
     assert _entities(set_mode) == [[CLIMATE]]

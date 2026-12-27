@@ -65,12 +65,20 @@ MESSAGES: Final[dict[str, dict[str, str]]] = {
         "fans_off_temperature": "arrête les ventilateurs, température revenue ({reason})",
         "fans_speed": "règle les ventilateurs à {percentage} % ({reason})",
         "fans_off_vacant": "éteint les ventilateurs, pièce vide",
+        "fans_off_delay_longer": "retour rapide : ventilateurs arrêtés après {minutes:g} min",
+        "fans_off_delay_reset": "longue absence : délai d'arrêt habituel des ventilateurs",
         "fans_off_climate": "arrête les ventilateurs, la clim tourne",
         "fans_mix": "met les ventilateurs en brassage à {percentage} %, la clim tourne",
         # Clims
         "climate_off_vacant": "éteint la clim, pièce vide",
         "climate_eco_vacant": "passe la clim en eco, pièce vide",
         "climate_setback_vacant": "relève la consigne de la clim, pièce vide",
+        "climate_off_delay_longer": "retour rapide : clim mise au repos après {minutes:g} min",
+        "climate_off_delay_reset": "longue absence : délai habituel de la clim",
+        "climate_restore_delayed": (
+            "présence de retour : relance la clim dans {minutes:g} min, "
+            "pour ménager son compresseur"
+        ),
         "climate_restored": "rétablit la clim, présence de retour",
         "climate_on_evening": "allume la clim à {temperature:g} °C, présence en soirée",
         # Reprise manuelle
@@ -136,11 +144,18 @@ MESSAGES: Final[dict[str, dict[str, str]]] = {
         "fans_off_temperature": "stops the fans, temperature back down ({reason})",
         "fans_speed": "sets the fans to {percentage} % ({reason})",
         "fans_off_vacant": "turns off the fans, room empty",
+        "fans_off_delay_longer": "quick return: fans stop after {minutes:g} min next time",
+        "fans_off_delay_reset": "long absence: usual delay before stopping the fans",
         "fans_off_climate": "stops the fans, the AC is running",
         "fans_mix": "sets the fans to circulate air at {percentage} %, the AC is running",
         "climate_off_vacant": "turns off the AC, room empty",
         "climate_eco_vacant": "switches the AC to eco, room empty",
         "climate_setback_vacant": "raises the AC setpoint, room empty",
+        "climate_off_delay_longer": "quick return: the AC waits {minutes:g} min next time",
+        "climate_off_delay_reset": "long absence: usual delay for the AC",
+        "climate_restore_delayed": (
+            "presence back: restarts the AC in {minutes:g} min, to spare its compressor"
+        ),
         "climate_restored": "restores the AC, presence back",
         "climate_on_evening": "turns on the AC at {temperature:g} °C, presence in the evening",
         "lights_override": "leaves the lights to manual control for {minutes:g} min",

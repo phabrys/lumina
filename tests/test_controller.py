@@ -1093,7 +1093,7 @@ async def _select(hass: HomeAssistant, entry, key: str, option: str) -> None:
     await hass.async_block_till_done()
 
 
-async def test_climate_turned_off_then_restored(hass: HomeAssistant) -> None:
+async def test_climate_turned_off_then_restored(hass: HomeAssistant, daytime) -> None:
     turn_off = async_mock_service(hass, "climate", "turn_off")
     set_mode = async_mock_service(hass, "climate", "set_hvac_mode")
     entry = await _setup_with_climate(hass)
@@ -1106,6 +1106,7 @@ async def test_climate_turned_off_then_restored(hass: HomeAssistant) -> None:
     assert _entities(turn_off) == [[CLIMATE]]
     assert _room(hass, entry).attributes["climate_vacant_applied"] == "off"
 
+    daytime.tick(timedelta(minutes=3))  # durée minimale d'arrêt écoulée
     hass.states.async_set(PIR, "on")
     await hass.async_block_till_done()
     assert _entities(set_mode) == [[CLIMATE]]
@@ -1233,6 +1234,7 @@ async def test_evening_climate_off_when_vacant_then_on_again(hass: HomeAssistant
         CLIMATE, "off", {**CLIMATE_ATTRS, "temperature": 25, "hvac_modes": ["off", "cool"]}
     )
     await hass.async_block_till_done()
+    daytime.tick(timedelta(minutes=3))  # durée minimale d'arrêt écoulée
     hass.states.async_set(PIR, "on")
     await hass.async_block_till_done()
     # Retour : l'état d'avant (froid) est rétabli, sans second allumage.

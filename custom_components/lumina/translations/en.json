@@ -468,6 +468,10 @@
     "presence_unavailable": {
       "title": "{room}: presence sensor unavailable",
       "description": "Lumina has received nothing from {sensors} for more than an hour. Check the batteries or the device's connection. While no sensor in the room responds, Lumina no longer turns anything off because the room looks empty."
+    },
+    "climate_sensor_unavailable": {
+      "title": "{room}: temperature or humidity sensor unavailable",
+      "description": "Lumina has received nothing from {sensors} for more than an hour. Check the batteries or the device's connection. Without a temperature, the fans no longer start on their own; without humidity, Lumina relies on the measured temperature."
     }
   }
 }

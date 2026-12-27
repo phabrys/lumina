@@ -23,13 +23,14 @@ from homeassistant.const import ATTR_TEMPERATURE, SERVICE_TURN_OFF
 from homeassistant.core import State, callback
 from homeassistant.util import dt as dt_util
 
-from .base import INVALID_STATES, ActuatorGroup, RoomBase, parse_datetime
+from .base import INVALID_STATES, ActuatorGroup, RoomBase, Timer, parse_datetime
 from .const import (
     CLIMATE_ACTION_ECO,
     CLIMATE_ACTION_NONE,
     CLIMATE_ACTION_OFF,
     CLIMATE_ACTION_SETBACK,
     CLIMATE_IDLE_MODES,
+    CLIMATE_MIN_OFF,
     CLIMATE_RESTORE_WINDOW,
     CLIMATE_SETBACK,
     KIND_CLIMATE,
@@ -81,6 +82,11 @@ class ClimateControl(RoomBase):
         self._climate_saved_at: datetime | None = None
         # État relu après un redémarrage, pas encore comparé aux clims
         self._climate_unverified = False
+        # Retour trop proche de l'arrêt : clim relancée à cette échéance
+        self._climate_restore_timer = Timer()
+
+    def _stop_climate(self) -> None:
+        self._climate_restore_timer.cancel()
 
     # --- Redémarrage ------------------------------------------------------
 
@@ -221,6 +227,7 @@ class ClimateControl(RoomBase):
         self._climate_saved = saved
         self._climate_saved_action = action
         self._climate_saved_at = dt_util.utcnow()
+        self._note_auto_off(group)
         self._log(f"climate_{action}_vacant")
 
     def _evaluate_climate(self) -> None:
@@ -244,6 +251,10 @@ class ClimateControl(RoomBase):
         elapsed = (dt_util.utcnow() - saved_at).total_seconds()
         if self._climate_unverified and group.active and elapsed <= CLIMATE_RESTORE_WINDOW:
             return True  # une clim ne répond pas encore : rétablies à son retour
+        # À une seconde près : la minuterie et l'horloge ne sont pas exactement d'accord.
+        if action == CLIMATE_ACTION_OFF and group.active and elapsed < CLIMATE_MIN_OFF - 1:
+            self._delay_climate_restore(CLIMATE_MIN_OFF - elapsed)
+            return True
         self._clear_climate_saved()
         if not group.active or elapsed > CLIMATE_RESTORE_WINDOW:
             return False
@@ -275,6 +286,19 @@ class ClimateControl(RoomBase):
                 )
         self._log("climate_restored")
         return True
+
+    def _delay_climate_restore(self, delay: float) -> None:
+        """Compresseur à peine arrêté : la clim repart un peu plus tard."""
+        if self._climate_restore_timer.active:
+            return
+
+        @callback
+        def _retry(_now: datetime) -> None:
+            self._evaluate_climate()
+            self._notify()
+
+        self._climate_restore_timer.start(self.hass, delay, _retry)
+        self._log("climate_restore_delayed", minutes=max(round(delay / 60, 1), 0.1))
 
     def _start_evening_climate(self, group: ActuatorGroup) -> None:
         """Soirée, pièce occupée : les clims arrêtées partent en froid à la consigne."""
@@ -308,6 +332,7 @@ class ClimateControl(RoomBase):
             self._log("climate_on_evening", temperature=wanted)
 
     def _clear_climate_saved(self) -> None:
+        self._climate_restore_timer.cancel()
         self._climate_saved = None
         self._climate_saved_action = None
         self._climate_saved_at = None

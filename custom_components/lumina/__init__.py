@@ -21,6 +21,7 @@ from .const import (
     CONF_PRESENCE_HOLD,
     CONF_PRESENCE_STILL,
     DOMAIN,
+    ISSUE_CLIMATE_SENSOR_UNAVAILABLE,
     ISSUE_PRESENCE_UNAVAILABLE,
     LEGACY_NIGHT_OVERRIDE_SWITCH,
 )
@@ -95,8 +96,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: LuminaConfigEntry) -> b
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: LuminaConfigEntry) -> None:
-    """Pièce supprimée : sa panne de détecteur n'a plus lieu d'être signalée."""
-    ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_PRESENCE_UNAVAILABLE}_{entry.entry_id}")
+    """Pièce supprimée : ses pannes de capteurs n'ont plus lieu d'être signalées."""
+    for issue in (ISSUE_PRESENCE_UNAVAILABLE, ISSUE_CLIMATE_SENSOR_UNAVAILABLE):
+        ir.async_delete_issue(hass, DOMAIN, f"{issue}_{entry.entry_id}")
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: LuminaConfigEntry) -> None:

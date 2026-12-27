@@ -15,7 +15,6 @@ from homeassistant.components.light import (
 )
 from homeassistant.const import SERVICE_TURN_OFF, SERVICE_TURN_ON
 from homeassistant.core import callback
-from homeassistant.util import dt as dt_util
 
 from .base import (
     ActuatorGroup,
@@ -24,9 +23,6 @@ from .base import (
 )
 from .const import (
     KIND_LIGHTS,
-    LIGHTS_LONG_ABSENCE,
-    LIGHTS_MAX_OFF_DELAY,
-    LIGHTS_QUICK_RETURN,
     SETTING_DAY_BRIGHTNESS,
     SETTING_DAY_COLOR_TEMP,
     SETTING_EVENING_BRIGHTNESS,
@@ -51,6 +47,10 @@ class LightGroup(ActuatorGroup):
     # Luminosité (0-255) de chaque lumière avant l'avertissement
     saved_brightness: dict[str, int | None] = field(default_factory=dict)
 
+    @property
+    def turning_off(self) -> bool:
+        return self.warning
+
     def cancel_off_timer(self) -> None:
         super().cancel_off_timer()
         self.end_warning()
@@ -69,53 +69,6 @@ class LightControl(RoomBase):
         self.light_group = LightGroup(
             KIND_LIGHTS, entity_ids, SETTING_LIGHT_OFF_DELAY, SETTING_NIGHT_LIGHT_OFF_DELAY
         )
-        # Multiplicateur du délai d'extinction, doublé à chaque retour rapide
-        self.lights_off_delay_factor = 1
-        # Dernière extinction automatique en pièce vide, et début de l'absence
-        self._lights_off_at: datetime | None = None
-        self._vacated_at: datetime | None = None
-
-    def _lights_off_delay(self, delay: float) -> float:
-        """Délai réglé, allongé après des retours rapides, jusqu'au plafond."""
-        return min(delay * self.lights_off_delay_factor, max(delay, LIGHTS_MAX_OFF_DELAY))
-
-    def _note_lights_off(self) -> None:
-        """Lumières éteintes automatiquement, pièce vide."""
-        self._lights_off_at = dt_util.utcnow()
-
-    def _note_vacated(self) -> None:
-        """Pièce vide confirmée : l'absence commence."""
-        self._vacated_at = dt_util.utcnow()
-
-    def _note_room_return(self) -> None:
-        """Retour dans la pièce : extinction trop hâtive, ou longue absence ?
-
-        Revenir pendant l'avertissement ou peu après l'extinction veut dire que
-        personne n'était vraiment parti, ou que le détecteur l'a perdu.
-        """
-        group = self.light_group
-        now = dt_util.utcnow()
-        off_at, vacated_at = self._lights_off_at, self._vacated_at
-        self._lights_off_at = self._vacated_at = None
-        if (
-            vacated_at is not None
-            and (now - vacated_at).total_seconds() >= LIGHTS_LONG_ABSENCE
-            and self.lights_off_delay_factor > 1
-        ):
-            self.lights_off_delay_factor = 1
-            self._log("lights_off_delay_reset")
-        elif group.warning or (
-            off_at is not None and (now - off_at).total_seconds() <= LIGHTS_QUICK_RETURN
-        ):
-            self._lengthen_lights_off_delay(group)
-
-    def _lengthen_lights_off_delay(self, group: ActuatorGroup) -> None:
-        """Double le délai d'extinction, sauf si le plafond est déjà atteint."""
-        delay = self._setting(group.off_delay_key, group.night_off_delay_key)
-        if self._lights_off_delay(delay) >= max(delay, LIGHTS_MAX_OFF_DELAY) or delay <= 0:
-            return
-        self.lights_off_delay_factor *= 2
-        self._log("lights_off_delay_longer", minutes=round(self._lights_off_delay(delay) / 60, 1))
 
     def _evaluate_lights(self) -> None:
         group = self.light_group
@@ -225,7 +178,7 @@ class LightControl(RoomBase):
 
     def _turn_off_lights(self) -> None:
         """Pièce vide depuis le délai réglé : extinction."""
-        self._note_lights_off()
+        self._note_auto_off(self.light_group)
         self._call(self.light_group, SERVICE_TURN_OFF)
         self._log("lights_off_vacant")
 
@@ -239,7 +192,7 @@ class LightControl(RoomBase):
                 self._turn_off_lights()
             else:
                 # Lampe éteinte par la baisse elle-même : le Journal le dit.
-                self._note_lights_off()
+                self._note_auto_off(group)
                 self._log("lights_off_vacant")
         self._notify()
 

@@ -12,6 +12,7 @@ PARTS = (
     "daylight",
     "fans",
     "lights",
+    "off_delay",
     "overrides",
     "periods",
     "presence",
