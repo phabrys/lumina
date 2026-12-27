@@ -368,6 +368,7 @@ class RoomController(
             "lights_off_pending": lights.off_timer.active,
             "lights_off_at": lights.off_timer.at,
             "fans_off_at": fans.off_timer.at,
+            "fans_off_delay": self._off_delay(fans),
             "lights_warning": lights.warning,
             "fans_off_pending": fans.off_timer.active,
             "climate_override_until": climate.override_until,
@@ -378,7 +379,13 @@ class RoomController(
             "climate_running": self._climate_running(),
             "climate_vacant_action": self._climate_action(),
             "climate_vacant_at": climate.off_timer.at,
+            "climate_vacant_delay": self._off_delay(climate),
             "climate_vacant_applied": self._climate_saved_action,
+            # Clim à peine arrêtée : heure à laquelle elle repartira
+            "climate_restore_at": self.climate_restore_at,
+            # Ce que Lumina a fait en dernier dans la pièce, et quand
+            "last_action": self.last_action,
+            "last_action_at": self.last_action_at,
             "fans_with_climate": self.fans_with_climate,
             # Écart sous le seuil auquel les ventilateurs s'arrêtent, pour les cartes
             "temperature_hysteresis": TEMP_HYSTERESIS,
