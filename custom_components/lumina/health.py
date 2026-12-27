@@ -6,6 +6,7 @@ from datetime import datetime
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
 
 from .base import INVALID_STATES, Timer
 from .const import DOMAIN, SENSOR_ISSUE_DELAY
@@ -33,6 +34,8 @@ class SilenceAlert:
         self._entity_ids = entity_ids
         self._timer = Timer()
         self._raised = False
+        # Début de la panne en cours, None quand tous répondent
+        self.since: datetime | None = None
 
     @callback
     def check(self) -> None:
@@ -42,8 +45,18 @@ class SilenceAlert:
             # Sans condition : la panne a pu être signalée avant un rechargement.
             ir.async_delete_issue(self._hass, DOMAIN, self._issue_id)
             self._raised = False
-        elif not self._raised and not self._timer.active:
+            self.since = None
+            return
+        if self.since is None:
+            self.since = dt_util.utcnow()
+        if not self._raised and not self._timer.active:
             self._timer.start(self._hass, SENSOR_ISSUE_DELAY, self._raise)
+
+    @callback
+    def restore_since(self, since: datetime) -> None:
+        """Panne commencée avant le redémarrage, si elle dure encore."""
+        if silent_entities(self._hass, self._entity_ids):
+            self.since = min(self.since or since, since)
 
     @callback
     def cancel(self) -> None:

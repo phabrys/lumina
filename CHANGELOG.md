@@ -4,6 +4,7 @@
 
 - Le capteur d'état publie la dernière action de Lumina avec sa raison et son heure (`last_action`, `last_action_at`), pour que Lumina Card l'affiche. Elle est gardée après un redémarrage, et un appareil qui refuse un ordre y apparaît aussi.
 - Il publie aussi les délais réels des ventilateurs et de la clim, retours rapides compris (`fans_off_delay`, `climate_vacant_delay`), et l'heure de la relance différée de la clim (`climate_restore_at`).
+- Il publie depuis quand la température ou l'humidité est muette (`climate_sensor_silent_since`), sans repartir de zéro au redémarrage.
 - Journal en français : virgule décimale (« 29,5 °C »). Un échec immédiat s'écrit après l'action annoncée, plus avant.
 
 ## 0.20.5 — 2026-12-27
