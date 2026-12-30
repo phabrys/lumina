@@ -5,4 +5,4 @@ pytest-github-actions-annotate-failures
 mypy==2.4.0
 # Version demandée par le composant bluetooth de HA 2026.10.2 : les suivantes
 # cassent les tests. À relever en même temps que la ligne ci-dessus.
-habluetooth==7.1.2
+habluetooth==10.0.1
